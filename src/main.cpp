@@ -37,11 +37,13 @@
 #define MODE_AUTO (1)
 #define MODE_HEAT (2)
 #define MODE_COOL (3)
+#define MODE_FAN  (4)
 #define UNDEFINED (0)
 #define HEATING   (1)
 #define COOLING   (2)
+#define BLOWING   (3)
 #define COOL_WAIT (120000)
-#define FAN_WAIT  (300000)
+#define FAN_WAIT  (900000)
 #define READ_WAIT (250)
 #define WRITTEN_ADD (0)
 #define TH_ADD      (1)
@@ -52,7 +54,7 @@
 #define CMODE_ADD   (6)
 #define EEPROM_S    (7)
 
-const unsigned long BOT_MTBS = 1000; // mean time between scan messages
+const unsigned long BOT_MTBS = 10000; // mean time between scan messages
 
 WiFiClientSecure secured_client;
 UniversalTelegramBot bot(BOT_TOKEN, secured_client);
@@ -113,6 +115,8 @@ void handleNewMessages(int numNewMessages)
         case MODE_HEAT :
           sMode = "Calentamiento";
           break;
+        case MODE_FAN :
+          sMode = "Ventilacion";
         default:
           sMode = "No reconocido";
       }
@@ -180,6 +184,10 @@ void handleNewMessages(int numNewMessages)
     }
     if (text == "/setModeHeat") {
       selectedMode = MODE_HEAT;
+      pref.putULong("selMode", selectedMode);
+    }
+    if (text == "/setModeFan") {
+      selectedMode = MODE_FAN;
       pref.putULong("selMode", selectedMode);
     }
     if (waitingFloat) {
@@ -314,6 +322,7 @@ void vCheckNewMessagesTask(void *px)
 
       bot_lasttime = millis();
     }
+    vTaskDelay(1);
   }
 
   /* Must not exit, but if you leave the while(1) you can delete the task */
@@ -377,6 +386,8 @@ void vTempControl(void* px)
         case MODE_HEAT :
           currentMode = HEATING;
           break;
+        case MODE_FAN :
+          currentMode = BLOWING;
         default:
           currentMode  = UNDEFINED;
           selectedMode = MODE_OFF;
@@ -440,6 +451,14 @@ void vTempControl(void* px)
             }
           }
           break;
+        case BLOWING :
+          if (coolingState) 
+          {
+            xTimeOff = xTaskGetTickCount();
+            coolingState = false;
+          }
+          heatingState = false;
+          blowingState = true;
         default:
           currentMode = UNDEFINED;
       }
@@ -516,6 +535,8 @@ void setup()
   Serial.print("Connecting to Wifi SSID ");
   Serial.print(WIFI_SSID);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  
+  secured_client.setHandshakeTimeout(120000);
   secured_client.setCACert(TELEGRAM_CERTIFICATE_ROOT); // Add root certificate for api.telegram.org
   while (WiFi.status() != WL_CONNECTED)
   {
@@ -546,5 +567,7 @@ void setup()
 
 void loop()
 {
-  
+  Serial.print("Temperatura en camara: ");
+  Serial.println(chamberTemp);
+  vTaskDelay(5000);
 }
