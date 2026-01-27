@@ -117,6 +117,7 @@ void handleNewMessages(int numNewMessages)
           break;
         case MODE_FAN :
           sMode = "Ventilacion";
+          break;
         default:
           sMode = "No reconocido";
       }
@@ -130,6 +131,9 @@ void handleNewMessages(int numNewMessages)
           break;
         case COOLING :
           sOperating = "Enfriamiento";
+          break;
+        case BLOWING :
+          sOperating = "Ventilacion";
           break;
         default:
           sOperating = "No reconocido";
@@ -388,6 +392,7 @@ void vTempControl(void* px)
           break;
         case MODE_FAN :
           currentMode = BLOWING;
+          break;
         default:
           currentMode  = UNDEFINED;
           selectedMode = MODE_OFF;
