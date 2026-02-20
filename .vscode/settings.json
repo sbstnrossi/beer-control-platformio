@@ -1,3 +1,4 @@
 {
-    "idf.port": "/dev/ttyUSB1"
+    "idf.port": "/dev/ttyUSB1",
+    "idf.pythonInstallPath": "/home/sebastian/miniforge3/bin/python"
 }

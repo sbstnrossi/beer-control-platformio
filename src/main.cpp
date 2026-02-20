@@ -20,12 +20,17 @@
  *******************************************************************/
 #include <Arduino.h>
 
+#include "tokens.h"
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <UniversalTelegramBot.h>
 #include "sensorReadings.h"
-#include "tokens.h"
 #include <Preferences.h>
+
+#define ENABLE_DATABASE
+#define ENABLE_USER_AUTH
+
+#include <FirebaseClient.h>
 
 #define PRINT_ADDRESS_DS18B20
 
@@ -58,6 +63,26 @@ const unsigned long BOT_MTBS = 10000; // mean time between scan messages
 
 WiFiClientSecure secured_client;
 UniversalTelegramBot bot(BOT_TOKEN, secured_client);
+
+
+// Authentication
+UserAuth user_auth(API_KEY, USER_EMAIL, USER_PASS);
+// Firebase components
+FirebaseApp app;
+WiFiClientSecure ssl_client;
+using AsyncClient = AsyncClientClass;
+AsyncClient aClient(ssl_client);
+RealtimeDatabase Database;
+
+/* to be replaced by aplication variables */
+// Timer variables for sending data every 10 seconds
+unsigned long lastSendTime = 0;
+const unsigned long sendInterval = 10000; // 10 seconds in milliseconds
+
+// Variables to send to the database
+int intValue = 0;
+float floatValue = 0.01;
+String stringValue = "";
 
 Preferences pref;
 
@@ -489,6 +514,23 @@ void vTempControl(void* px)
   vTaskDelete(NULL);
 }
 
+void processData(AsyncResult &aResult) {
+  if (!aResult.isResult())
+    return;
+
+  if (aResult.isEvent())
+    Firebase.printf("Event task: %s, msg: %s, code: %d\n", aResult.uid().c_str(), aResult.eventLog().message().c_str(), aResult.eventLog().code());
+
+  if (aResult.isDebug())
+    Firebase.printf("Debug task: %s, msg: %s\n", aResult.uid().c_str(), aResult.debug().c_str());
+
+  if (aResult.isError())
+    Firebase.printf("Error task: %s, msg: %s, code: %d\n", aResult.uid().c_str(), aResult.error().message().c_str(), aResult.error().code());
+
+  if (aResult.available())
+    Firebase.printf("task: %s, payload: %s\n", aResult.uid().c_str(), aResult.c_str());
+}
+
 void setup()
 {
   Serial.begin(115200);
@@ -541,8 +583,6 @@ void setup()
   Serial.print(WIFI_SSID);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   
-  secured_client.setHandshakeTimeout(120000);
-  secured_client.setCACert(TELEGRAM_CERTIFICATE_ROOT); // Add root certificate for api.telegram.org
   while (WiFi.status() != WL_CONNECTED)
   {
     Serial.print(".");
@@ -556,6 +596,15 @@ void setup()
   time_t now = time(nullptr);
   
   Serial.println(now);
+
+  // Configure SSL client
+  ssl_client.setInsecure();
+  ssl_client.setHandshakeTimeout(5);
+  
+  // Initialize Firebase
+  initializeApp(aClient, app, getAuth(user_auth), processData, "🔐 authTask");
+  app.getApp<RealtimeDatabase>(Database);
+  Database.url(DATABASE_URL);
 
   pref.begin("temp", false);
   tempH  = pref.getFloat("tempH",  22.0);
@@ -572,6 +621,29 @@ void setup()
 
 void loop()
 {
+  // Maintain authentication and async tasks
+  app.loop();
+
+  // Check if authentication is ready
+  if (app.ready()){ 
+    // Periodic data sending every 10 seconds
+    unsigned long currentTime = millis();
+    if (currentTime - lastSendTime >= sendInterval){
+      // Update the last send time
+      lastSendTime = currentTime;
+      
+      // send a string
+      stringValue = "value_" + String(currentTime);
+      Database.set<String>(aClient, "/test/string", stringValue, processData, "RTDB_Send_String");
+      // send an int
+      Database.set<int>(aClient, "/test/int", intValue, processData, "RTDB_Send_Int");
+      intValue++; //increment intValue in every loop
+
+      // send a string
+      floatValue = 0.01 + random (0,100);
+      Database.set<float>(aClient, "/test/float", floatValue, processData, "RTDB_Send_Float");
+    }
+  }
   Serial.print("Temperatura en camara: ");
   Serial.println(chamberTemp);
   vTaskDelay(5000);
